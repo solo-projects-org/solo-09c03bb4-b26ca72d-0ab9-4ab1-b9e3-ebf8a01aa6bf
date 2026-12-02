@@ -6,7 +6,9 @@
   <div>
     <h1>老照片整册核查</h1>
     <p class="lead">上传“照片依据”CSV，系统按<b>年份区间相交</b>且<b>追溯原件互不重叠</b>筛选依据对，
-      找出仍需调阅原件补查的老照片；没有符合条件依据对的照片标记为<span class="tag tag-pending">待补证</span>。</p>
+      找出仍需调阅原件补查的老照片；没有符合条件依据对的照片标记为<span class="tag tag-pending">待补证</span>。
+      档案员查验原件后，在整册清单预览中登记“相符/不符”，清单据此标
+      <span class="tag tag-ok">查齐</span>、<span class="tag tag-action">需复查</span>或<span class="tag tag-pending">待查</span>。</p>
   </div>
   <div class="head-actions">
     <form method="post" action="{{ url_for('web.tabulate') }}" class="inline-form">
@@ -90,13 +92,13 @@
 
 {% if a.pairs %}
 <section class="card">
-  <h2>符合条件的依据对（{{ a.pair_count }}）<span class="subtitle">年份相交且追溯原件不重叠 → 需补查原件</span></h2>
+  <h2>符合条件的依据对（{{ a.pair_count }}）<span class="subtitle">年份相交且追溯原件不重叠 · 查齐 {{ a.check_totals['查齐'] }} / 需复查 {{ a.check_totals['需复查'] }} / 待查 {{ a.check_totals['待查'] }}</span></h2>
   <div class="table-wrap">
     <table class="data-table pair-table">
       <thead>
         <tr>
           <th>照片号</th><th>依据对（各自年份区间）</th><th>重合年份区间</th>
-          <th>追溯原件 A</th><th>追溯原件 B</th>
+          <th>追溯原件 A</th><th>追溯原件 B</th><th>查验状态</th>
         </tr>
       </thead>
       <tbody>
@@ -111,6 +113,12 @@
           <td><span class="overlap-badge">{{ p.overlap_range }}</span></td>
           <td class="orig-cell" title="{{ p.chain_a }}">{{ p.originals_a }}</td>
           <td class="orig-cell" title="{{ p.chain_b }}">{{ p.originals_b }}</td>
+          <td>
+            {% if p.check_status == '查齐' %}<span class="tag tag-ok">查齐</span>
+            {% elif p.check_status == '需复查' %}<span class="tag tag-action">需复查</span>
+            {% else %}<span class="tag tag-pending">待查</span>{% endif %}
+            <small class="muted check-details">{{ p.check_details }}</small>
+          </td>
         </tr>
       {% endfor %}
       </tbody>
@@ -187,6 +195,7 @@
         <li><b>依据号</b>：该条照片依据的编号，同照片内唯一。</li>
         <li><b>起止年份（含首尾）</b>：可拆成“起始年、结束年”两列，也可写成 <code>1930-1940</code> 区间列。</li>
         <li><b>引用依据号</b>：同张照片内引用的其它依据号，可多条（<code>;</code>、<code>、</code>、逗号、空格分隔）；<b>留空表示该行本身就是原件</b>。</li>
+        <li><b>入库批次</b>：系统在导入时自动记下，不需要在 CSV 里填写；同一照片号+依据号被新批覆盖即产生新版本。</li>
       </ol>
     </div>
     <div>
@@ -196,8 +205,11 @@
         <li>逐张照片枚举依据对：年份区间有交集（端点相等也算交集）<b>且</b>双方原件集合互不重叠，才列入清单。</li>
         <li>清单附带<b>重合年份区间</b>与<b>双方原件号</b>（多原件用分号连接）。</li>
         <li>一张照片没有这样的依据对，清单中输出一行 <span class="tag tag-pending">待补证</span>。</li>
-        <li>新批可补录新依据或替换同照片同号依据；合并后若有<b>缺失引用</b>或<b>循环</b>，整批退回、沿用原依据。</li>
-        <li>每次“开始制表”生成不可变快照清单；制表期间仍可上传更正，但清单始终采用开始制表时的依据。</li>
+        <li>新批可补录新依据或替换同照片同号依据；合并后若有<b>缺失引用</b>或<b>循环</b>，整批退回、沿用原依据。
+          同号替换会形成新的入库批次，即新的原件版本。</li>
+        <li>每次“开始制表”固定开始时刻的依据与批次；制表期间仍可上传更正。清单构成不变。</li>
+        <li>清单预览中可按原件登记“相符/不符”：一件不符即<b>需复查</b>，全部相符才<b>查齐</b>，其余<b>待查</b>。
+          签注按照片号+原件号+入库批次归属，多份清单共用；旧清单缺批次的原件版本未知，只供查看。</li>
       </ol>
     </div>
   </div>

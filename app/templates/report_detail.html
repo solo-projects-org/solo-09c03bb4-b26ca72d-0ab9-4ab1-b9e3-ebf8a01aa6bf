@@ -7,7 +7,8 @@
     <h1>整册核查清单 #{{ report.id }}</h1>
     <p class="lead">
       制表开始于 <b>{{ report.started_at }}</b>，完成于 <b>{{ report.finished_at or '—' }}</b>。
-      本清单完全由开始时刻的依据快照生成；此后的上传更正不影响本文件。
+      清单构成（依据与依据对）完全由开始时刻的快照生成，并固定各原件的入库批次；
+      此后的上传更正与查验签注都不改变本清单的构成。
     </p>
   </div>
   <div class="head-actions">
@@ -26,14 +27,34 @@
   <div class="stat-card stat-muted"><span class="stat-num">{{ report.pending_photo_count }}</span><span class="stat-label">待补证照片</span></div>
 </section>
 
+<section class="stat-grid check-stat-grid">
+  <div class="stat-card stat-ok"><span class="stat-num">{{ analysis.check_totals['查齐'] }}</span><span class="stat-label">依据对：查齐</span></div>
+  <div class="stat-card stat-warn"><span class="stat-num">{{ analysis.check_totals['需复查'] }}</span><span class="stat-label">依据对：需复查</span></div>
+  <div class="stat-card stat-muted"><span class="stat-num">{{ analysis.check_totals['待查'] }}</span><span class="stat-label">依据对：待查</span></div>
+</section>
+
 {% if report.status == 'failed' %}
 <section class="card">
   <div class="flash flash-error">制表生成失败：{{ report.message }}</div>
 </section>
 {% endif %}
 
+<section class="card intro-card">
+  <h2>查验判定说明</h2>
+  <p class="hint">
+    每个依据对按两条依据追溯到的<b>全部原件</b>判定：只要有一件原件签注“记载年代与登记值不符”即标
+    <span class="tag tag-action">需复查</span>；全部原件都签注“相符”才标
+    <span class="tag tag-ok">查齐</span>；其余（还有未签注或版本未知）标
+    <span class="tag tag-pending">待查</span>。
+    签注按 <b>照片号 + 原件号 + 入库批次</b> 归属原件版本，多份清单共用；同号依据后来被新批次替换，
+    即使年份相同也是新版本，旧签注不沿用、新版本待查。
+    {% if has_unknown %}本清单有原件缺少入库批次，注明 <b>版本未知</b>，只供查看，不能签注。{% endif %}
+  </p>
+</section>
+
 <section class="card">
-  <h2>清单预览（与下载的 CSV 同内容）</h2>
+  <h2>清单预览（整份清单照常下载，构成与下载 CSV 相同）</h2>
+  <p class="hint">下载 CSV 的“查验状态、查验明细”两列按当前签注实时生成；“查验状态”是对下方登记结果的汇总判定。</p>
   <div class="table-wrap">
     <table class="data-table checklist-table">
       <thead>
@@ -42,7 +63,19 @@
       <tbody>
       {% for rec in records %}
         <tr class="{{ 'row-pending' if rec['核查状态'] == '待补证' else 'row-pair' }}">
-          {% for h in headers %}<td>{{ rec[h] }}</td>{% endfor %}
+          {% for h in headers %}
+            <td>
+              {% if h == check_status_header %}
+                {% if rec[h] == '查齐' %}<span class="tag tag-ok">查齐</span>
+                {% elif rec[h] == '需复查' %}<span class="tag tag-action">需复查</span>
+                {% else %}<span class="tag tag-pending">待查</span>{% endif %}
+              {% elif h == check_details_header %}
+                <span class="check-details">{{ rec[h] or '—' }}</span>
+              {% else %}
+                {{ rec[h] }}
+              {% endif %}
+            </td>
+          {% endfor %}
         </tr>
       {% else %}
         <tr><td colspan="{{ headers|length }}" class="muted">快照中没有任何依据记录。</td></tr>
@@ -51,4 +84,88 @@
     </table>
   </div>
 </section>
+
+{% if stations %}
+<section class="card">
+  <h2>原件查验登记<span class="subtitle">按原件版本签注，多份清单共用</span></h2>
+  <p class="hint">下表列出本清单依据对追溯到的全部原件（同一原件版本只列一次）。保存后立即重新判定各依据对状态。</p>
+  <form method="post" action="{{ url_for('web.report_verify', report_id=report.id) }}">
+    <input type="hidden" name="station_count" value="{{ stations|length }}">
+    <div class="table-wrap">
+      <table class="data-table verify-table">
+        <thead>
+          <tr>
+            <th>照片号</th><th>原件号</th><th>入库批次</th><th>影响依据对</th>
+            <th>登记年代与原件记载</th><th>签注说明</th><th>当前签注</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for st in stations %}
+          {% set detail = verification_details.get((st.photo_no, st.original_no, st.source_batch_id)) %}
+          <tr class="{{ 'station-unknown' if st.version_unknown else '' }}">
+            <td class="cell-photo">{{ st.photo_no }}</td>
+            <td><code>{{ st.original_no }}</code></td>
+            <td>
+              {% if st.version_unknown %}
+                <span class="tag tag-warn">版本未知</span>
+              {% else %}
+                {{ st.source_batch_id }}
+              {% endif %}
+            </td>
+            <td>{{ st.pair_count }} 对</td>
+            <td>
+              {% if st.version_unknown %}
+                <span class="muted">旧清单缺入库批次，只供查看，不能签注</span>
+              {% else %}
+                <input type="hidden" name="photo_no_{{ loop.index0 }}" value="{{ st.photo_no }}">
+                <input type="hidden" name="original_no_{{ loop.index0 }}" value="{{ st.original_no }}">
+                <input type="hidden" name="source_batch_id_{{ loop.index0 }}" value="{{ st.source_batch_id }}">
+                <label class="station-choice">
+                  <input type="radio" name="result_{{ loop.index0 }}" value="{{ verify_match }}"
+                    {{ 'checked' if detail and detail.result == verify_match }}> 相符
+                </label>
+                <label class="station-choice">
+                  <input type="radio" name="result_{{ loop.index0 }}" value="{{ verify_mismatch }}"
+                    {{ 'checked' if detail and detail.result == verify_mismatch }}> 不符
+                </label>
+              {% endif %}
+            </td>
+            <td>
+              {% if not st.version_unknown %}
+                <input type="text" class="station-note" name="note_{{ loop.index0 }}"
+                       value="{{ detail.note if detail else '' }}" placeholder="可选">
+              {% endif %}
+            </td>
+            <td class="nowrap">
+              {% if st.version_unknown %}
+                <span class="muted">版本未知</span>
+              {% elif detail %}
+                {{ '相符' if detail.result == verify_match else '不符' }}
+                <small class="muted">· {{ detail.updated_at }}</small>
+              {% else %}
+                <span class="tag tag-pending">待查</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存本清单的查验签注</button>
+      <span class="hint">未选择“相符/不符”的原件保持原签注；“相符/不符”按原件版本写入，所有引用该版本的清单同步生效。</span>
+    </div>
+  </form>
+</section>
+{% elif analysis.pairs %}
+<section class="card">
+  <h2>原件查验登记</h2>
+  <p class="hint">本清单所有追溯原件均缺少入库批次（版本未知），只供查看，不能签注。</p>
+</section>
+{% else %}
+<section class="card">
+  <h2>原件查验登记</h2>
+  <p class="hint">本清单没有入选依据对，无原件需要查验。</p>
+</section>
+{% endif %}
 {% endblock %}

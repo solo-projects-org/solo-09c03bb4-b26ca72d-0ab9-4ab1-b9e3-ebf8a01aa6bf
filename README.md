@@ -6,7 +6,9 @@
 
 - 技术栈：Python 3.11+ / Flask 3 / SQLite（标准库 sqlite3）/ Gunicorn / Docker Compose
 - 无前端构建、无外部 CDN，页面样式与脚本全部本地提供
-- 所有判定逻辑、导入事务、快照制表都有 `tests/` 下的 31 个自测用例覆盖
+- 档案员查验原件后，可在**整册清单预览**中登记“相符/不符”，清单按原件版本汇总为
+  **查齐 / 需复查 / 待查**；签注跨清单共用
+- 所有判定逻辑、导入事务、快照制表、查验签注都有 `tests/` 下的 47 个自测用例覆盖
 
 ---
 
@@ -146,18 +148,37 @@ P1,O1,1929-1941,
    - 任一问题 → 整批不写入任何 `basis`，原依据原样保留，仅在 `batches` 表留
      `rejected` 审计记录，页面/API 返回带行号与依据号的中文错误清单；
    - 全部通过才在一个事务里 upsert 并记录 `accepted` 批次。
-6. **制表快照**：点击“开始制表”时，先把当时全部依据序列化为
-   `reports.snapshot_json` 并落一条报表记录，清单 CSV 只从该快照计算、永久保存。
-   制表之后（甚至制表“期间”）仍可上传更正，但任何历史清单都采用**开始制表时**
-   的依据；每次制表都是一条不可变记录，可在“制表记录”页反复下载。
+   - **入库批次**：每条依据落库时记录它来自哪一批（`basis.source_batch_id`）。
+     同照片同依据号被新批覆盖时批次随之改变，即使年份完全相同，也视为原件的
+     **新版本**（旧签注不沿用）。
+6. **制表快照**：点击“开始制表”时，把当时全部依据连同各原件的入库批次序列化进
+   `reports.snapshot_json` 并落一条报表记录，清单构成（依据与依据对）只从该快照
+   计算、永久保存。制表之后——包括“制表期间”上传更正或替换——都不改变历史清单的
+   构成；每次制表都是一条不可变记录，可在“制表记录”页反复下载。
    首页另有 `/export.csv` 提供按当前最新数据即时生成的清单（不等同快照）。
+7. **原件查验标注**（档案员看过原件后，在清单预览中登记）：
+   - 每个依据对按两条依据追溯到的**全部原件**判定，每个原件的身份是
+     `(照片号, 原件号, 入库批次)` 三元组；
+   - 任一原件已签注“不符” → 依据对标 **需复查**；全部原件都已签注“相符” →
+     **查齐**；其余（尚有未签注、或旧清单缺批次而版本未知）→ **待查**；
+   - 签注挂在原件版本上，不挂在清单上：照片号、原件号、入库批次都相同的多份清单
+     共用同一份签注；制造出的新清单会自动显示已登记的签注；
+   - 同号依据在新批替换后（批次改变）是新版本，旧版本签注不沿用，新版本一律待查；
+   - 升级前生成的旧清单快照缺少入库批次 → 该原件注明**版本未知**，只供查看，
+     不接受签注；整份旧清单照常预览与下载（沿用旧列头，避免出现无法落实的查验列）；
+   - 签注可以随时补充或更正（覆盖同一版本），`/reset` 一并清空。
 
 ### 下载的 CSV 列
 
 ```
 照片号, 核查状态, 依据号A, 依据号B, 重合起始年, 重合结束年, 重合年份区间,
-追溯原件号A, 追溯原件号B, 追溯路径A, 追溯路径B, 说明
+追溯原件号A, 追溯原件号B, 追溯路径A, 追溯路径B, 查验状态, 查验明细, 说明
 ```
+
+`查验状态` 取 `查齐 / 需复查 / 待查`（待补证行固定“待查”，明细为“无入选依据对，无需查验”）；
+`查验明细` 逐原件列出版本批次与签注结果，例如
+`YJ-01（批次 1）相符；YJ-02（批次 1）相符` 或 `O7（批次 1）不符`；
+旧版快照生成的清单没有批次，下载沿用 12 列旧列头。
 
 文件以 UTF-8 BOM 输出，Excel 直接打开中文不乱码；文件名形如
 `整册核查清单-制表1-20261202-164500.csv`（RFC 5987 编码）。
@@ -169,12 +190,18 @@ P1,O1,1929-1941,
 网页（<http://localhost:8000>）：
 
 - `/` 核查台：统计卡片、上传（文件或粘贴文本）、样例下载/一键载入/试传坏批、
-  入选依据对表、待补证照片表、逐张追溯明细、最近批次记录、规则说明。
-- `/reports` 制表记录列表；`/reports/<id>` 清单预览；`/reports/<id>/download` 下载快照 CSV。
+  入选依据对表（含查验状态列）、待补证照片表、逐张追溯明细、最近批次记录、规则说明。
+- `/reports` 制表记录列表；`/reports/<id>` 清单预览 + **原件查验登记表**；
+  `/reports/<id>/download` 下载快照 CSV（查验两列按当前签注实时生成）。
 - `POST /tabulate`：创建快照制表；表单按钮“制表并直接下载 CSV”带 `download=1` 时直接返回文件。
+- `POST /reports/<id>/verify`：在清单预览中一次提交多份原件的查验签注
+  （`station_count` + 逐站的 `photo_no_i / original_no_i / source_batch_id_i / result_i / note_i`）；
+  只接受该清单快照中存在的原件版本。
+- `POST /verify`：登记/撤销**单个**签注（`result=match|mismatch`，`action=clear` 撤销；
+  `next` 为返回页）。版本未知（无批次）或库内不存在的版本一律拒绝。
 - `POST /upload`：表单上传（multipart 字段 `file`，或表单字段 `csv_text`），
   成功/失败均重定向回首页并显示闪存消息。
-- `POST /seed-sample/<name>`：白名单样例一键载入；`POST /reset`：清空重置。
+- `POST /seed-sample/<name>`：白名单样例一键载入；`POST /reset`：清空重置（含签注）。
 - `GET /sample-files/<name>`：下载 `samples/` 下白名单文件；`GET /healthz` 健康检查。
 
 JSON / 程序化接口：
@@ -187,14 +214,19 @@ curl -F "file=@samples/sample_basis.csv" http://localhost:8000/api/upload
 curl -X POST http://localhost:8000/api/upload -H 'Content-Type: application/json' \
      -d '{"csv":"照片号,依据号,起始年,结束年,引用依据号\nP1,A,1900,1910,\nP1,B,1905,1915,\n"}'
 
-# 当前状态（统计 + 全部依据对 + 待补证 + 逐照片节点/追溯）
+# 当前状态（统计 + 依据对[含查验状态] + 待补证 + 逐照片节点/追溯）
 curl http://localhost:8000/api/state
+
+# 已登记的全部原件查验签注
+curl http://localhost:8000/api/verifications
 
 # 即时清单 / 快照制表
 curl -OJ http://localhost:8000/export.csv
 curl -X POST http://localhost:8000/tabulate -d 'download=1' -o checklist.csv
 ```
 
+`/api/state` 的 `totals` 与以前一致（照片/依据/依据对/待补证），新增 `checks`：
+`{"查齐":n,"需复查":n,"待查":n}`；每个依据对也带 `check_status` 与 `check_details`。
 `/api/upload` 成功返回 `{ok:true, summary:{...}, state:{...}}`；
 整批退回返回 HTTP 400 与 `{ok:false, errors:[...]}`，且库内数据不变。
 
@@ -213,13 +245,14 @@ curl -X POST http://localhost:8000/tabulate -d 'download=1' -o checklist.csv
 │   ├── csv_format.py      # 宽容解析上传 CSV、渲染清单
 │   ├── graph.py           # 引用图、缺失/循环校验、原件追溯
 │   ├── analysis.py        # 配对判定、清单记录与 CSV 生成
-│   ├── importer.py        # 整批校验 + 原子合并/退回
-│   ├── reports.py         # 制表快照
+│   ├── importer.py        # 整批校验 + 原子合并/退回（记录入库批次）
+│   ├── reports.py         # 制表快照（含批次）
+│   ├── verifications.py   # 原件版本查验签注
 │   ├── web.py             # 路由与 API
 │   ├── templates/         # base/index/reports/report_detail
 │   └── static/styles.css
 ├── samples/               # 可试用样例（含两个应退回的坏批）
-├── tests/                 # 31 个 unittest（判定/导入/HTTP/快照）
+├── tests/                 # 47 个 unittest（判定/导入/HTTP/快照/查验）
 ├── scripts/selftest.sh
 ├── Dockerfile
 ├── docker-entrypoint.sh
@@ -228,23 +261,38 @@ curl -X POST http://localhost:8000/tabulate -d 'download=1' -o checklist.csv
 └── README.md
 ```
 
-数据库三张表：`basis`（依据，主键 `(photo_no,basis_no)`）、`batches`（批次审计）、
-`reports`（制表快照与 CSV 全文）。
+数据库四张表：`basis`（依据，主键 `(photo_no,basis_no)`，含 `source_batch_id`）、
+`batches`（批次审计）、`reports`（制表快照与 CSV 全文）、
+`verifications`（原件版本签注，主键 `(photo_no, original_no, source_batch_id)`）。
+
+**旧数据卷升级**：启动时 `init_db` 会自动给旧版 `basis` 表补 `source_batch_id` 列并建
+`verifications` 表；旧依据与旧快照的批次保持为空（版本未知），不阻断使用。
 
 ---
 
 ## 七、自测与实测记录
 
-- `python -m unittest discover -s tests -v`：**31 个用例全部通过**，覆盖
+- `python -m unittest discover -s tests -v`：**47 个用例全部通过**（31 个原有用例
+  + 16 个查验用例）。覆盖
   样例精确对数（11 对 / 3 待补证；第二批后 13 对 / 2 待补证）、
   含首尾端点相交、多原件集合、共享原件排除、缺失引用/循环（含替换引入的环）整批退回且原数据不变、
   批内重复键、坏年份、GBK 与四列区间表头、无表头五列、BOM 输出、
-  Flask test client 全流程，以及**制表后再上传、旧清单字节不变**的快照隔离。
-- 另在本机用与容器相同的 Gunicorn 命令（`app:create_app()`，2 worker + gthread）
-  起服务，用 curl 实测：健康检查、`/api/state` 统计、`/export.csv` 内容、
-  坏批 API 400 与表单 302+中文错误闪存、`/tabulate` 生成 #1、
-  上传第二批后 `reports/1/download` 与首次下载 `cmp` 完全一致且不含 `D9`、
-  新制表 #2 含 `D9` 与新对、页面与静态资源 200、样例下载与一键载入。
+  Flask test client 全流程，以及**制表后再上传、旧清单构成不变**的快照隔离。
+- 新增覆盖：多原件依据对（E1→O6;O7 与 E2→O8）三件全相符→查齐、其中一件不符→需复查、
+  部分签注→待查、不符优先于未知；同号依据新批替换（年份相同、批次不同）→新版本待查、
+  旧签注不沿用；从清单预览 POST 登记后**另一份清单复用**同一签注；伪造批次无法签注；
+  旧版快照（`snapshot_json` 无批次）→页面/接口显示版本未知、下载照常、签注被拒；
+  旧库 `ALTER TABLE` 升级后旧数据仍可制表与下载、新批则获得新版本；`/reset` 清空签注。
+- 另在本机用 Gunicorn（`app:create_app()`）实起服务，用 curl 实测：
+  健康检查；上传样例 → `/tabulate` 生成 #1；在 `/reports/1` 表单登记
+  ZP-001 的 YJ-01/YJ-02 相符 → `checks` 由 `{查齐 0, 需复查 0, 待查 11}` 变为
+  `{查齐 4, 需复查 0, 待查 7}`，下载 CSV 的查验列同步出现“相符”；
+  上传第二批（D1 同号替换 + 补录 D9）→ 新清单 #2 中 `D1/D9` 显示**批次 2、待查**
+  （旧清单 #1 仍显示 YJ-01/YJ-02 批次 1 的查齐结果，构成不含 D9）；
+  在 #2 登记 D1/D9 相符 → ZP-004 两对转查齐、`checks` 查齐升至 6；
+  样例下载/载入、即时导出、坏批 400/302、页面与静态资源均正常。
+- 旧版数据库升级实测：用旧表结构（无 `source_batch_id`、无 `verifications`）建库后重启
+  应用，自动补列建表；旧依据制成的清单显示“版本未知、只供查看”，下载沿用 12 列旧列头且照常成功。
 
 > 说明：构建本交付物的沙箱内没有 Docker daemon / docker CLI（也无 root），
 > 因此未能在该沙箱内实际执行 `docker compose up --build`；
@@ -258,5 +306,11 @@ curl -X POST http://localhost:8000/tabulate -d 'download=1' -o checklist.csv
   `reports.status` 保留 `running/ready/failed` 状态位与失败信息，但没有独立后台任务/进度条。
 - 更正路径按需求设计为“上传新批补录/替换”，未提供逐条编辑/删除依据的 UI
   （`POST /reset` 可整体清空；需要单条删除时可再扩展）。
+- 签注目前只保存“当前结果”，覆盖更新；`verifications.recorded_at` 保留了首次录入时间，
+  但没有单独的历史版本表（若需审计每次更正，可再扩展一张签注历史表）。
+- “同号新批替换总是产生新版本”意味着：如果一次替换其实只是纠错、原件未换，
+  也需要对新版本重新签注；这是按需求“同号新批替换后即使年代相同也待查”实现的。
+- 制表后在另一份清单签注，会同步显示在旧清单（构成不变、查验状态实时），
+  这是“签注按版本、多清单共用”的直接结果；如需冻结某份清单的查验快照，可再扩展。
 - 年份按整数公元年处理，不支持公元前/农历/民国纪年换算；如有需要可在 `csv_format` 扩展。
 - 未做容器镜像的多架构构建与 CI；`requirements.txt` 固定了 Flask/Gunicorn 主版本。

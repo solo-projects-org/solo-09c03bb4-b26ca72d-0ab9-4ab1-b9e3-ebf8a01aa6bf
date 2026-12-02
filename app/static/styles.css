@@ -253,10 +253,27 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .rules-grid li { margin: 7px 0; }
 
 /* ---- 清单预览 ---- */
-.checklist-table { min-width: 1100px; font-size: 12.5px; }
+.checklist-table { min-width: 1280px; font-size: 12.5px; }
 .checklist-table td:nth-child(2) { white-space: nowrap; }
 .row-pending td { background: #fbf3e2; }
 .row-pair td:nth-child(2) { color: var(--accent-dark); font-weight: 600; }
+
+/* ---- 查验登记 ---- */
+.check-stat-grid { grid-template-columns: repeat(3, 1fr); }
+.stat-ok { border-top-color: var(--ok); }
+.stat-ok .stat-num { color: var(--ok); }
+.check-details { font-size: 11.5px; color: var(--ink-soft); display: block; margin-top: 3px; line-height: 1.4; }
+.intro-card .hint { margin: 0; }
+.verify-table { min-width: 860px; }
+.verify-table td { vertical-align: middle; }
+.station-choice { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 13px; cursor: pointer; }
+.station-note {
+  width: 100%; max-width: 240px; border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 5px 8px; font-family: inherit; font-size: 13px; background: #fff; color: var(--ink);
+}
+.station-note:focus { outline: 2px solid rgba(156,47,36,.25); border-color: var(--accent); }
+.station-unknown { background: #f7f3ea; }
+.tag-check-match { background: var(--ok-soft); color: var(--ok); border-color: #b9d6c6; }
 
 /* ---- 页脚 ---- */
 .site-footer { border-top: 1px solid var(--line-strong); background: #ece3d1; color: var(--ink-soft); }

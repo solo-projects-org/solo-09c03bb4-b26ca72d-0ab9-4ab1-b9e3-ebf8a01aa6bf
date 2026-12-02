@@ -63,7 +63,10 @@ def _log_batch(
 def _load_existing(conn: sqlite3.Connection) -> dict[tuple[str, str], dict]:
     merged: dict[tuple[str, str], dict] = {}
     for row in conn.execute(
-        "SELECT photo_no, basis_no, year_start, year_end, refs_json FROM basis"
+        """
+        SELECT photo_no, basis_no, year_start, year_end, refs_json, source_batch_id
+        FROM basis
+        """
     ):
         data = dict(row)
         try:
@@ -220,5 +223,6 @@ def reset_all(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM basis")
     conn.execute("DELETE FROM batches")
     conn.execute("DELETE FROM reports")
+    conn.execute("DELETE FROM verifications")
     conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('batches','reports')")
     conn.commit()

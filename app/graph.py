@@ -24,6 +24,7 @@ class Node:
     year_start: int
     year_end: int
     refs: tuple[str, ...]
+    source_batch_id: int | None = None  # 本依据所记原件版本的入库批次；None=版本未知
 
 
 def natural_key(value: str):
@@ -51,6 +52,11 @@ def build_nodes(records: Iterable[dict]) -> dict[tuple[str, str], Node]:
             year_start=int(record["year_start"]),
             year_end=int(record["year_end"]),
             refs=refs,
+            source_batch_id=(
+                int(record["source_batch_id"])
+                if record.get("source_batch_id") is not None
+                else None
+            ),
         )
     return nodes
 
@@ -106,13 +112,17 @@ def trace_originals(
 ) -> tuple[
     dict[tuple[str, str], tuple[str, ...]],
     dict[tuple[str, str], list[str]],
+    dict[tuple[str, str], list[dict]],
 ]:
-    """对每个节点求：追溯所得原件号集合（有序去重）与可读追溯路径。
+    """对每个节点求：追溯所得原件号集合（有序去重）、可读追溯路径、原件版本。
 
     入库数据已经过无环、引用完整校验；这里仍对异常图做防御性处理。
+    originals_meta 记录每个追溯到的原件的入库批次，供查验判定使用：
+    “照片号 + 原件号 + 入库批次”相同才算同一份原件版本。
     """
     originals: dict[tuple[str, str], tuple[str, ...]] = {}
     chains: dict[tuple[str, str], list[str]] = {}
+    originals_meta: dict[tuple[str, str], list[dict]] = {}
     visiting: set[tuple[str, str]] = set()
 
     def walk(key: tuple[str, str]) -> None:
@@ -122,6 +132,14 @@ def trace_originals(
             # 防御循环：把环上的引用号当作不可继续的终点
             originals[key] = (key[1],)
             chains[key] = [f"{key[1]}（检测到循环，追溯终止）"]
+            originals_meta[key] = [
+                {
+                    "photo_no": key[0],
+                    "original_no": key[1],
+                    "source_batch_id": nodes[key].source_batch_id,
+                    "version_unknown": nodes[key].source_batch_id is None,
+                }
+            ]
             return
         visiting.add(key)
         node = nodes[key]
@@ -129,20 +147,45 @@ def trace_originals(
             # 引用列为空 → 本行即原件，原件号就是本依据号
             originals[key] = (node.basis_no,)
             chains[key] = [node.basis_no]
+            originals_meta[key] = [
+                {
+                    "photo_no": node.photo_no,
+                    "original_no": node.basis_no,
+                    "source_batch_id": node.source_batch_id,
+                    "version_unknown": node.source_batch_id is None,
+                }
+            ]
         else:
             leaf_set: set[str] = set()
             path_list: list[str] = []
+            meta_by_original: dict[str, dict] = {}
             for ref in node.refs:
                 target = (node.photo_no, ref)
                 if target not in nodes:
                     leaf_set.add(ref)
                     path_list.append(f"{node.basis_no} → {ref}（引用目标缺失）")
+                    meta_by_original.setdefault(
+                        ref,
+                        {
+                            "photo_no": node.photo_no,
+                            "original_no": ref,
+                            "source_batch_id": None,
+                            "version_unknown": True,
+                        },
+                    )
                     continue
                 walk(target)
                 leaf_set.update(originals[target])
+                for meta in originals_meta[target]:
+                    meta_by_original.setdefault(meta["original_no"], meta)
                 for sub_path in chains[target]:
                     path_list.append(f"{node.basis_no} → {sub_path}")
             originals[key] = tuple(sorted(leaf_set, key=natural_key))
+            originals_meta[key] = [
+                meta_by_original[original_no]
+                for original_no in originals[key]
+                if original_no in meta_by_original
+            ]
             # 路径去重并保持顺序
             seen: set[str] = set()
             deduped: list[str] = []
@@ -155,4 +198,4 @@ def trace_originals(
 
     for key in nodes:
         walk(key)
-    return originals, chains
+    return originals, chains, originals_meta

@@ -241,18 +241,45 @@ CHECKLIST_HEADERS = [
     "追溯原件号B",
     "追溯路径A",
     "追溯路径B",
+    "查验状态",
+    "查验明细",
+    "说明",
+]
+
+# 升级前生成的清单快照没有原件入库批次，仍按旧列头可读；预览/下载会补上
+# 查验状态为“待查”、明细为“版本未知”。保留旧列头常量便于旧数据识别。
+LEGACY_CHECKLIST_HEADERS = [
+    "照片号",
+    "核查状态",
+    "依据号A",
+    "依据号B",
+    "重合起始年",
+    "重合结束年",
+    "重合年份区间",
+    "追溯原件号A",
+    "追溯原件号B",
+    "追溯路径A",
+    "追溯路径B",
     "说明",
 ]
 
 STATUS_PAIR = "需补查原件"
 STATUS_PENDING = "待补证"
 
+# 查验列（清单预览与下载共用）
+CHECK_STATUS_HEADER = "查验状态"
+CHECK_DETAILS_HEADER = "查验明细"
 
-def render_checklist(records: list[dict]) -> str:
-    """把清单记录（键为 CHECKLIST_HEADERS 中文名）渲染成 CSV 文本。"""
+
+def render_checklist(
+    records: list[dict],
+    headers: list[str] | None = None,
+) -> str:
+    """把清单记录（键为中文列名）渲染成 CSV 文本。"""
+    headers = headers or CHECKLIST_HEADERS
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
-    writer.writerow(CHECKLIST_HEADERS)
+    writer.writerow(headers)
     for record in records:
-        writer.writerow([record.get(header, "") for header in CHECKLIST_HEADERS])
+        writer.writerow([record.get(header, "") for header in headers])
     return buffer.getvalue()

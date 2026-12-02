@@ -5,8 +5,9 @@
 <section class="page-head">
   <div>
     <h1>制表记录（快照清单）</h1>
-    <p class="lead">每次“开始制表”都会冻结当时的全部依据并生成整册核查 CSV。
-      之后上传的更正不会改变历史清单；可随时重新下载。</p>
+    <p class="lead">每次“开始制表”都会冻结当时的全部依据与各原件入库批次，生成整册核查清单。
+      之后上传的更正不会改变历史清单的构成；查验签注按原件版本归属、可在清单预览中随时登记，
+      多份清单共用。历史清单可随时重新下载。</p>
   </div>
   <div class="head-actions">
     <form method="post" action="{{ url_for('web.tabulate') }}">
