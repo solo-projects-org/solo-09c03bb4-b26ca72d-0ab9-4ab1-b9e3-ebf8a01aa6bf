@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}老照片依据核查台{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="{{ url_for('web.index') }}">
+      <span class="brand-seal">档</span>
+      <span class="brand-text">
+        <strong>老照片依据核查台</strong>
+        <small>整册核查 · 年份交集 · 原件追溯</small>
+      </span>
+    </a>
+    <nav class="main-nav">
+      <a href="{{ url_for('web.index') }}" class="{{ 'active' if request.endpoint == 'web.index' }}">核查台</a>
+      <a href="{{ url_for('web.report_list') }}" class="{{ 'active' if request.endpoint in ('web.report_list','web.report_detail') }}">制表记录</a>
+      <a href="{{ url_for('web.export_csv') }}">即时清单 CSV</a>
+      <a href="#rules">判定规则</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-stack">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">
+            {% if message is mapping %}
+              <div class="flash-title">{{ message.title }}</div>
+              <ul class="error-list">
+                {% for item in message.errors %}<li>{{ item }}</li>{% endfor %}
+              </ul>
+            {% else %}
+              <span>{{ message }}</span>
+            {% endif %}
+            <button type="button" class="flash-close" aria-label="关闭" onclick="this.parentElement.remove()">×</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <span>数据保存在本机 SQLite（容器内 /data/archive.db）</span>
+    <span>Flask + Docker Compose · 上传批次整批校验，退回不改动原依据</span>
+  </div>
+</footer>
+</body>
+</html>

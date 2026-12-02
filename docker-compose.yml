@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    image: photo-evidence-checker:1.0
+    container_name: photo-evidence-checker
+    ports:
+      - "8000:8000"
+    environment:
+      DB_PATH: /data/archive.db
+      # 首次启动自动载入 samples/sample_basis.csv，打开网页即可试用
+      AUTO_SEED_SAMPLE: "1"
+      SECRET_KEY: ${SECRET_KEY:-archive-checker-demo-key}
+      TZ: Asia/Shanghai
+    volumes:
+      - archive-data:/data
+    restart: unless-stopped
+
+volumes:
+  archive-data:

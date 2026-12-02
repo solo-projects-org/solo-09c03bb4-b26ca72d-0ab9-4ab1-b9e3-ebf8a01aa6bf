@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}清单 #{{ report.id }} · 老照片依据核查台{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>整册核查清单 #{{ report.id }}</h1>
+    <p class="lead">
+      制表开始于 <b>{{ report.started_at }}</b>，完成于 <b>{{ report.finished_at or '—' }}</b>。
+      本清单完全由开始时刻的依据快照生成；此后的上传更正不影响本文件。
+    </p>
+  </div>
+  <div class="head-actions">
+    {% if report.status == 'ready' %}
+    <a class="btn btn-primary" href="{{ url_for('web.report_download', report_id=report.id) }}">下载整册核查 CSV</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('web.report_list') }}">全部制表记录</a>
+    <a class="btn btn-ghost" href="{{ url_for('web.index') }}">返回核查台</a>
+  </div>
+</section>
+
+<section class="stat-grid">
+  <div class="stat-card"><span class="stat-num">{{ report.photo_count }}</span><span class="stat-label">快照照片数</span></div>
+  <div class="stat-card"><span class="stat-num">{{ report.basis_count }}</span><span class="stat-label">快照依据数</span></div>
+  <div class="stat-card stat-warn"><span class="stat-num">{{ report.pair_count }}</span><span class="stat-label">入选依据对</span></div>
+  <div class="stat-card stat-muted"><span class="stat-num">{{ report.pending_photo_count }}</span><span class="stat-label">待补证照片</span></div>
+</section>
+
+{% if report.status == 'failed' %}
+<section class="card">
+  <div class="flash flash-error">制表生成失败：{{ report.message }}</div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>清单预览（与下载的 CSV 同内容）</h2>
+  <div class="table-wrap">
+    <table class="data-table checklist-table">
+      <thead>
+        <tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+      {% for rec in records %}
+        <tr class="{{ 'row-pending' if rec['核查状态'] == '待补证' else 'row-pair' }}">
+          {% for h in headers %}<td>{{ rec[h] }}</td>{% endfor %}
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ headers|length }}" class="muted">快照中没有任何依据记录。</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

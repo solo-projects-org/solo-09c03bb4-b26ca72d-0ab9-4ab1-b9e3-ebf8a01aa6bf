@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}核查台 · 老照片依据核查台{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>老照片整册核查</h1>
+    <p class="lead">上传“照片依据”CSV，系统按<b>年份区间相交</b>且<b>追溯原件互不重叠</b>筛选依据对，
+      找出仍需调阅原件补查的老照片；没有符合条件依据对的照片标记为<span class="tag tag-pending">待补证</span>。</p>
+  </div>
+  <div class="head-actions">
+    <form method="post" action="{{ url_for('web.tabulate') }}" class="inline-form">
+      <button type="submit" class="btn btn-primary">① 开始制表（锁定开始时依据）</button>
+      <button type="submit" name="download" value="1" class="btn btn-secondary">制表并直接下载 CSV</button>
+    </form>
+    <a class="btn btn-ghost" href="{{ url_for('web.export_csv') }}">即时下载当前清单</a>
+  </div>
+</section>
+
+<section class="stat-grid">
+  <div class="stat-card"><span class="stat-num">{{ a.photo_count }}</span><span class="stat-label">在册照片</span></div>
+  <div class="stat-card"><span class="stat-num">{{ a.basis_count }}</span><span class="stat-label">依据条数</span></div>
+  <div class="stat-card stat-warn"><span class="stat-num">{{ a.pair_count }}</span><span class="stat-label">需补查原件的依据对</span></div>
+  <div class="stat-card stat-muted"><span class="stat-num">{{ a.pending_count }}</span><span class="stat-label">待补证照片</span></div>
+</section>
+
+{% if a.photo_count == 0 %}
+<section class="empty-state card">
+  <h2>库内还没有依据数据</h2>
+  <p>可以先载入内置样例立即体验完整核查流程，或按下方格式上传你自己的 CSV。</p>
+  <div class="empty-actions">
+    <form method="post" action="{{ url_for('web.seed_sample', name='sample_basis.csv') }}">
+      <button class="btn btn-primary" type="submit">载入内置样例（5 张照片）</button>
+    </form>
+    <a class="btn btn-secondary" href="{{ url_for('web.sample_file', name='sample_basis.csv') }}">下载样例 CSV</a>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid-two">
+  <section class="card">
+    <h2>上传照片依据 CSV</h2>
+    <form method="post" action="{{ url_for('web.upload') }}" enctype="multipart/form-data" class="upload-form">
+      <label class="file-drop">
+        <input type="file" name="file" accept=".csv,text/csv" required>
+        <span class="file-hint">点击选择 .csv 文件（UTF-8 / GBK 均可，≤16MB）</span>
+      </label>
+      <details class="paste-box">
+        <summary>或直接粘贴 CSV 文本</summary>
+        <textarea name="csv_text" rows="7" placeholder="照片号,依据号,起始年,结束年,引用依据号&#10;ZP-001,JD-01,1932,1934,YJ-01&#10;ZP-001,YJ-01,1928,1936,"></textarea>
+      </details>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">上传并整批合并</button>
+        <span class="hint">同照片同依据号以本批替换；整批任一问题即全部退回，沿用原依据</span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="samples">
+    <h2>试用样例</h2>
+    <ul class="sample-list">
+      {% for name, desc in sample_choices.items() %}
+        <li>
+          <div class="sample-meta">
+            <code>{{ name }}</code>
+            <span class="sample-desc">{{ desc }}</span>
+          </div>
+          <div class="sample-actions">
+            <a class="btn btn-small btn-ghost" href="{{ url_for('web.sample_file', name=name) }}">下载</a>
+            {% if name.startswith('bad_') %}
+              <form method="post" action="{{ url_for('web.seed_sample', name=name) }}">
+                <button class="btn btn-small btn-danger-ghost" type="submit"
+                        title="把该文件作为一批上传，预期被整批退回且数据不变">试传（应退回）</button>
+              </form>
+            {% else %}
+              <form method="post" action="{{ url_for('web.seed_sample', name=name) }}">
+                <button class="btn btn-small btn-secondary" type="submit">一键载入</button>
+              </form>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="{{ url_for('web.reset') }}" class="reset-form"
+          onsubmit="return confirm('确定清空全部依据、批次与制表记录吗？此操作不可撤销（可重新载入样例）。');">
+      <button type="submit" class="btn btn-small btn-danger">清空全部数据并重置</button>
+    </form>
+  </section>
+</div>
+
+{% if a.pairs %}
+<section class="card">
+  <h2>符合条件的依据对（{{ a.pair_count }}）<span class="subtitle">年份相交且追溯原件不重叠 → 需补查原件</span></h2>
+  <div class="table-wrap">
+    <table class="data-table pair-table">
+      <thead>
+        <tr>
+          <th>照片号</th><th>依据对（各自年份区间）</th><th>重合年份区间</th>
+          <th>追溯原件 A</th><th>追溯原件 B</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in a.pairs %}
+        <tr>
+          <td class="cell-photo">{{ p.photo_no }}</td>
+          <td>
+            <span class="basis-chip" title="{{ p.chain_a }}">{{ p.basis_a }}<em>{{ p.year_a }}</em></span>
+            <span class="pair-x">×</span>
+            <span class="basis-chip" title="{{ p.chain_b }}">{{ p.basis_b }}<em>{{ p.year_b }}</em></span>
+          </td>
+          <td><span class="overlap-badge">{{ p.overlap_range }}</span></td>
+          <td class="orig-cell" title="{{ p.chain_a }}">{{ p.originals_a }}</td>
+          <td class="orig-cell" title="{{ p.chain_b }}">{{ p.originals_b }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if a.pending %}
+<section class="card">
+  <h2>待补证照片（{{ a.pending_count }}）<span class="subtitle">没有符合条件的依据对</span></h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>照片号</th><th>现有依据条数</th><th>标记</th><th>说明</th></tr></thead>
+      <tbody>
+      {% for item in a.pending %}
+        <tr>
+          <td class="cell-photo">{{ item.photo_no }}</td>
+          <td>{{ item.basis_count }}</td>
+          <td><span class="tag tag-pending">待补证</span></td>
+          <td class="muted">未发现“年份区间相交且追溯原件互不重叠”的依据对，需补充依据或原件线索</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if a.photos %}
+<section class="card">
+  <h2>逐张追溯明细</h2>
+  <p class="hint">展开可查看每条依据的年份、引用目标与追溯到的原件（引用为空的行即原件，原件号等于其依据号）。</p>
+  <div class="photo-accordion">
+    {% for photo in a.photos %}
+    <details class="photo-card" {% if photo.has_pairs %}open{% endif %}>
+      <summary>
+        <span class="cell-photo">{{ photo.photo_no }}</span>
+        <span class="summary-meta">{{ photo.basis_count }} 条依据 · {{ photo.pairs|length }} 个入选依据对</span>
+        {% if photo.has_pairs %}<span class="tag tag-action">需补查原件</span>
+        {% else %}<span class="tag tag-pending">待补证</span>{% endif %}
+      </summary>
+      <div class="table-wrap">
+        <table class="data-table node-table">
+          <thead>
+            <tr><th>依据号</th><th>年份区间（含首尾）</th><th>同照片内引用的依据号</th><th>追溯所得原件</th><th>追溯路径</th></tr>
+          </thead>
+          <tbody>
+          {% for n in photo.nodes %}
+            <tr>
+              <td><code>{{ n.basis_no }}</code>{% if n.is_original %} <span class="tag tag-orig">原件</span>{% endif %}</td>
+              <td>{{ n.year_range }}</td>
+              <td>{% if n.refs %}{% for r in n.refs %}<code class="ref-code">{{ r }}</code> {% endfor %}{% else %}<span class="muted">（留空＝本行为原件）</span>{% endif %}</td>
+              <td class="orig-cell">{{ n.originals | join('；') }}</td>
+              <td class="chain-cell">{% for c in n.chains %}{{ c }}<br>{% endfor %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="rules">
+  <h2>判定规则与 CSV 格式</h2>
+  <div class="rules-grid">
+    <div>
+      <h3>CSV 每行四/五列</h3>
+      <ol>
+        <li><b>照片号</b>：同一本册照片的编号。</li>
+        <li><b>依据号</b>：该条照片依据的编号，同照片内唯一。</li>
+        <li><b>起止年份（含首尾）</b>：可拆成“起始年、结束年”两列，也可写成 <code>1930-1940</code> 区间列。</li>
+        <li><b>引用依据号</b>：同张照片内引用的其它依据号，可多条（<code>;</code>、<code>、</code>、逗号、空格分隔）；<b>留空表示该行本身就是原件</b>。</li>
+      </ol>
+    </div>
+    <div>
+      <h3>核查算法</h3>
+      <ol>
+        <li>对每条依据沿引用图传递追溯，走到无引用的末端行，得到其<b>追溯所得原件号集合</b>。</li>
+        <li>逐张照片枚举依据对：年份区间有交集（端点相等也算交集）<b>且</b>双方原件集合互不重叠，才列入清单。</li>
+        <li>清单附带<b>重合年份区间</b>与<b>双方原件号</b>（多原件用分号连接）。</li>
+        <li>一张照片没有这样的依据对，清单中输出一行 <span class="tag tag-pending">待补证</span>。</li>
+        <li>新批可补录新依据或替换同照片同号依据；合并后若有<b>缺失引用</b>或<b>循环</b>，整批退回、沿用原依据。</li>
+        <li>每次“开始制表”生成不可变快照清单；制表期间仍可上传更正，但清单始终采用开始制表时的依据。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+{% if batches %}
+<section class="card">
+  <h2>最近批次记录</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>#</th><th>文件</th><th>类型</th><th>结果</th><th>行数</th><th>新增</th><th>替换</th><th>时间</th><th>说明</th></tr></thead>
+      <tbody>
+      {% for b in batches %}
+        <tr class="batch-{{ b.status }}">
+          <td>{{ b.id }}</td>
+          <td><code>{{ b.filename }}</code></td>
+          <td>{{ {'upload':'上传','api':'API','sample':'样例'}.get(b.kind, b.kind) }}</td>
+          <td>{% if b.status == 'accepted' %}<span class="tag tag-ok">已合并</span>
+              {% else %}<span class="tag tag-error">整批退回</span>{% endif %}</td>
+          <td>{{ b.row_count }}</td><td>{{ b.inserted }}</td><td>{{ b.replaced }}</td>
+          <td class="nowrap">{{ b.created_at }}</td>
+          <td class="muted batch-msg" title="{{ b.message }}">{{ b.message or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

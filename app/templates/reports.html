@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}制表记录 · 老照片依据核查台{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>制表记录（快照清单）</h1>
+    <p class="lead">每次“开始制表”都会冻结当时的全部依据并生成整册核查 CSV。
+      之后上传的更正不会改变历史清单；可随时重新下载。</p>
+  </div>
+  <div class="head-actions">
+    <form method="post" action="{{ url_for('web.tabulate') }}">
+      <button type="submit" class="btn btn-primary">新建制表快照</button>
+    </form>
+    <a class="btn btn-ghost" href="{{ url_for('web.index') }}">返回核查台</a>
+  </div>
+</section>
+
+<section class="card">
+  {% if reports %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th><th>开始时间</th><th>完成时间</th><th>状态</th>
+          <th>照片</th><th>依据</th><th>依据对</th><th>待补证</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in reports %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td class="nowrap">{{ r.started_at }}</td>
+          <td class="nowrap">{{ r.finished_at or '—' }}</td>
+          <td>
+            {% if r.status == 'ready' %}<span class="tag tag-ok">已生成</span>
+            {% elif r.status == 'running' %}<span class="tag tag-warn">制表中</span>
+            {% else %}<span class="tag tag-error">失败</span>{% endif %}
+          </td>
+          <td>{{ r.photo_count }}</td>
+          <td>{{ r.basis_count }}</td>
+          <td><strong>{{ r.pair_count }}</strong></td>
+          <td>{{ r.pending_photo_count }}</td>
+          <td class="row-actions">
+            <a class="btn btn-small btn-secondary" href="{{ url_for('web.report_detail', report_id=r.id) }}">查看</a>
+            {% if r.status == 'ready' %}
+            <a class="btn btn-small btn-primary" href="{{ url_for('web.report_download', report_id=r.id) }}">下载 CSV</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h2>还没有制表记录</h2>
+    <p>回到核查台上传 CSV 或载入样例，然后点击“开始制表”。</p>
+    <a class="btn btn-primary" href="{{ url_for('web.index') }}">去核查台</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
